@@ -4,6 +4,7 @@ A distributor's day starts with a set of pending orders and a vehicle. Delivo tu
 
 - [Lifecycle](#lifecycle)
 - [Optimization request](#optimization-request)
+- [OSRM fallback](#osrm-fallback)
 - [What gets stored](#what-gets-stored)
 - [Delivery tracking](#delivery-tracking)
 - [Design notes](#design-notes)
@@ -64,6 +65,21 @@ route.points.forEach((point) => {
 });
 ```
 
+## OSRM fallback
+
+`routeOptimizationProvider` in the container is a `FallbackRouteOptimizationProvider`: it calls Google first and, if that throws for any reason (billing disabled, quota, outage, bad credentials at request time), logs a warning and optimizes the same route with `OsrmRouteOptimizationProvider`. If OSRM fails too, its `InfrastructureError` reaches the client as before. The application layer does not know which provider answered.
+
+`OsrmRouteOptimizationProvider` calls the OSRM [`trip` service](https://project-osrm.org/docs/v5.24.0/api/#trip-service) on `OSRM_BASE_URL` (default: the public demo server):
+
+| | |
+|---|---|
+| **Request** | `GET /trip/v1/driving/{start};{stop1};…` with `source=first`. When the vehicle's end location equals its start (always, today) it sends `roundtrip=true`, so the trip returns to the start like Google's. Otherwise the end location is appended and `roundtrip=false&destination=last` is used |
+| **Order** | `waypoints[i].waypoint_index` is each input's position in the trip; deliveries are sorted by it and returned as visits labelled with the route point ID |
+| **Polyline** | `trips[0].geometry` with `geometries=polyline`: the same precision-5 encoding as Google's, stored unchanged in `Route.polyline` |
+| **Errors** | Network error or 20 s timeout, a non-`Ok` code, an incomplete response, a stop OSRM cannot reach by road (it would land in a second trip), or a stop without coordinates → `InfrastructureError` |
+
+Differences from Google: no live traffic, and time windows and costs are ignored (every window is the whole day today, so the result is equivalent). OSRM checks every order up to about 10 stops and uses a heuristic above that. The public demo server is limited to about 1 request per second and its usage policy excludes production traffic; that is acceptable for an occasional fallback, but for regular use run OSRM yourself (Docker image plus the Costa Rica extract from Geofabrik) and set `OSRM_BASE_URL`.
+
 ## What gets stored
 
 | Field | Meaning |
@@ -81,7 +97,7 @@ route.points.forEach((point) => {
 
 ## Design notes
 
-- **Provider isolation.** Google-specific types (`optimizeTours`, `visitLabel`, `routePolyline`) never leave `GoogleRouteOptimizationProvider`. Failures there are wrapped in an `InfrastructureError` and mapped centrally to a clean HTTP error.
+- **Provider isolation.** Google-specific types (`optimizeTours`, `visitLabel`, `routePolyline`) never leave `GoogleRouteOptimizationProvider`, and OSRM types never leave `OsrmRouteOptimizationProvider`. Failures there are wrapped in an `InfrastructureError` and mapped centrally to a clean HTTP error.
 - **Quota counted once.** The daily `routes` limit is applied to `POST /routes`, not to `/start`, so a driver can re-optimize after changing the stops without being charged twice.
 - **Geo-aware data entry.** Client coordinates usually come from `GET /locations/autocomplete` and `/locations/place/:id` (Google Places, limited to Costa Rica), which gives the optimizer accurate destinations.
 
