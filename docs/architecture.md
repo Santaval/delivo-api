@@ -129,7 +129,7 @@ The domain declares what it needs, and infrastructure provides it:
 | `IClientRepository`, `IOrderRepository`, … | `Prisma*Repository` |
 | `IOAuthProvider` | `GoogleOAuthProvider`, `AppleOAuthProvider` |
 | `IPaymentProvider` | `RevenueCatProvider` |
-| `IRouteOptimizationProvider` | `GoogleRouteOptimizationProvider` |
+| `IRouteOptimizationProvider` | `FallbackRouteOptimizationProvider` (`GoogleRouteOptimizationProvider`, then `OsrmRouteOptimizationProvider`) |
 | `IPlacesService` | `GooglePlacesService` |
 | `IEmailService` | `ResendEmailProvider` |
 | `IJwtService` | `JwtTokenService` |

@@ -48,6 +48,8 @@ import { PrismaCompanyCreationUnitOfWork } from "@/infrastructure/companies/unit
 import { PrismaBillIssuingUnitOfWork } from "@/infrastructure/orders/unitsOfWork/PrismaBillIssuingUnitOfWork";
 import { PrismaUserDeletionUnitOfWork } from "@/infrastructure/users/unitsOfWork/PrismaUserDeletionUnitOfWork";
 import GoogleRouteOptimizationProvider from "@/infrastructure/routes/providers/GoogleRouteOptimizationProvider";
+import OsrmRouteOptimizationProvider from "@/infrastructure/routes/providers/OsrmRouteOptimizationProvider";
+import FallbackRouteOptimizationProvider from "@/infrastructure/routes/providers/FallbackRouteOptimizationProvider";
 import InMemoryLocationBroadcaster from "@/infrastructure/routes/providers/InMemoryLocationBroadcaster";
 import { ILocationBroadcaster } from "@/domain/routes/providers/ILocationBroadcaster";
 import PrismaRoutesRepository from "@/infrastructure/routes/repositories/PrismaRoutesRepository";
@@ -108,7 +110,12 @@ export const appleOAuthProvider = new AppleOAuthProvider(
   ENV.APPLE_CLIENT_ID,
 );
 export const placesProvider = new GooglePlacesService();
-export const routeOptimizationProvider = new GoogleRouteOptimizationProvider();
+// Google first; when it fails (billing, quota, outage) the route is optimized with OSRM instead.
+export const routeOptimizationProvider = new FallbackRouteOptimizationProvider(
+  new GoogleRouteOptimizationProvider(),
+  new OsrmRouteOptimizationProvider(ENV.OSRM_BASE_URL),
+  "OSRM",
+);
 // in-memory pub/sub: single API instance only. Swap for a Redis implementation to scale out.
 export const locationBroadcaster: ILocationBroadcaster = new InMemoryLocationBroadcaster();
 export const emailService: IEmailService = new ResendEmailProvider(ENV.RESEND_API_KEY, ENV.MAIL_FROM);

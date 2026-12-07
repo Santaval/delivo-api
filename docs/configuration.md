@@ -48,6 +48,7 @@ All configuration comes from environment variables, loaded with `dotenv` from `.
 | `GOOGLE_MAPS_API_KEY` | ✅ for locations | Places autocomplete and details |
 | `GOOGLE_SERVICE_ACCOUNT` | ✅ for routes | Service-account JSON (as a string) for the Route Optimization API |
 | `GOOGLE_CLOUD_PROJECT` | ✅ for routes | GCP project ID (`projects/<id>`) |
+| `OSRM_BASE_URL` | optional | OSRM server used when Google Route Optimization fails. Defaults to the public demo server `https://router.project-osrm.org` (rate limited, not for production traffic); point it at a self-hosted OSRM |
 
 ### Email
 
