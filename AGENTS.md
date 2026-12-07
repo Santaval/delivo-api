@@ -232,6 +232,13 @@ route's company (422 `InvalidRouteDriverError`), and a `COMPLETED` route cannot 
 `PATCH /api/v1/routes/:id/driver` with `{ driverId: uuid | null }` (re)assigns; `GET /api/v1/routes?driverId=me|<uuid>`
 filters. The routes router requires `jwtAuth`. See `docs/api.md`.
 
+## Route optimization fallback
+
+`POST /routes/:id/start` optimizes through `FallbackRouteOptimizationProvider`: Google Route Optimization first, and on any
+error the OSRM `trip` service (`OsrmRouteOptimizationProvider`, `src/infrastructure/routes/providers/`) on `OSRM_BASE_URL`
+(optional; defaults to the rate-limited public demo server, self-host it for regular use). OSRM has no traffic and ignores time
+windows; its polyline uses Google's encoding, so clients are unaffected. See `docs/route-optimization.md`.
+
 ## Live driver location
 
 While a route is `STARTED`, its driver (`Route.driverId`) reports their position and OWNER/ADMIN members of the

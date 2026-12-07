@@ -41,6 +41,10 @@ const ENV = {
   APPLE_TEAM_ID: process.env.APPLE_TEAM_ID || "",
   APPLE_KEY_ID: process.env.APPLE_KEY_ID || "",
   APPLE_PRIVATE_KEY: process.env.APPLE_PRIVATE_KEY || "",
+  // OSRM server used when Google Route Optimization fails. Defaults to the public demo server,
+  // which is rate limited and not meant for production traffic; point it at a self-hosted
+  // OSRM instance for anything beyond occasional fallbacks.
+  OSRM_BASE_URL: process.env.OSRM_BASE_URL || "https://router.project-osrm.org",
   // Minimum supported frontend/app version. Required and validated as semver at boot so
   // a typo doesn't silently ship a broken version gate to clients.
   MIN_FRONTEND_VERSION: required("MIN_FRONTEND_VERSION"),
