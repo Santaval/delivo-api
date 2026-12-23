@@ -1,13 +1,18 @@
-import { Supplier } from "@/domain/suppliers/entities/Supplier";
+import { ANONYMOUS_SUPPLIER_NAME, Supplier } from "@/domain/suppliers/entities/Supplier";
 import { ISupplierRepository } from "@/domain/suppliers/repositories/ISupplierRepository";
 import { prisma } from "@/infrastructure/prisma/client";
 import { PrismaSupplierMapper } from "../mappers/PrismaSupplierMapper";
 import DatabaseError from "@/infrastructure/core/errors/DatabaseError";
 import DatabaseInsertError from "@/infrastructure/core/errors/DatabaseInsertError";
+import { Prisma } from "@/infrastructure/prisma/generated/prisma/client";
 
 export default class PrismaSuppliersRepository implements ISupplierRepository {
 
-  constructor() { }
+  private readonly client: Prisma.TransactionClient;
+
+  constructor(client?: Prisma.TransactionClient) {
+    this.client = client || prisma;
+  }
 
   /**
    * Fetch all suppliers from the database.
@@ -15,7 +20,7 @@ export default class PrismaSuppliersRepository implements ISupplierRepository {
    */
   async all(): Promise<Supplier[]> {
     try {
-      const suppliers = await prisma.supplier.findMany();
+      const suppliers = await this.client.supplier.findMany();
       return suppliers.map((supplier) => PrismaSupplierMapper.toDomain(supplier));
     } catch (error) {
       console.error("Error fetching suppliers:", error);
@@ -31,7 +36,7 @@ export default class PrismaSuppliersRepository implements ISupplierRepository {
    */
   async find(value: string, field?: string): Promise<Supplier | null> {
     try {
-      const supplier = await prisma.supplier.findFirst({
+      const supplier = await this.client.supplier.findFirst({
         where: {
           [field || "id"]: value,
         },
@@ -50,7 +55,7 @@ export default class PrismaSuppliersRepository implements ISupplierRepository {
    */
   async create(supplier: Supplier): Promise<void> {
     try {
-      await prisma.supplier.create(PrismaSupplierMapper.toPersistence(supplier));
+      await this.client.supplier.create(PrismaSupplierMapper.toPersistence(supplier));
     } catch (error) {
       console.error("Error creating supplier:", error);
       throw new DatabaseInsertError("Could not create supplier");
@@ -64,7 +69,7 @@ export default class PrismaSuppliersRepository implements ISupplierRepository {
    */
   async update(supplier: Supplier): Promise<void> {
     try {
-      await prisma.supplier.update({
+      await this.client.supplier.update({
         where: { id: supplier.id },
         data: PrismaSupplierMapper.toPersistence(supplier).data,
       });
@@ -81,7 +86,7 @@ export default class PrismaSuppliersRepository implements ISupplierRepository {
    */
   async delete(supplierId: string): Promise<void> {
     try {
-      await prisma.supplier.delete({
+      await this.client.supplier.delete({
         where: { id: supplierId },
       });
     } catch (error) {
@@ -97,13 +102,59 @@ export default class PrismaSuppliersRepository implements ISupplierRepository {
    */
   async findByCompanyId(companyId: string): Promise<Supplier[]> {
     try {
-      const suppliers = await prisma.supplier.findMany({
+      const suppliers = await this.client.supplier.findMany({
         where: { companyId },
       });
       return suppliers.map((supplier) => PrismaSupplierMapper.toDomain(supplier));
     } catch (error) {
       console.error("Error finding suppliers by company:", error);
       throw new DatabaseError("Could not find suppliers by company");
+    }
+  }
+
+  /**
+   * Create the anonymous supplier of a company. A supplier that already has the reserved
+   * name is marked as anonymous (and restored if soft-deleted) instead of duplicated.
+   * @param companyId The ID of the company.
+   * @returns A promise that resolves to the anonymous Supplier entity.
+   */
+  async createAnonymous(companyId: string): Promise<Supplier> {
+    const where = { name_companyId: { name: ANONYMOUS_SUPPLIER_NAME, companyId } };
+    try {
+      const supplier = await this.client.supplier.upsert({
+        where,
+        create: { name: ANONYMOUS_SUPPLIER_NAME, companyId, isAnonymous: true },
+        update: { isAnonymous: true, deletedAt: null },
+      });
+      return PrismaSupplierMapper.toDomain(supplier);
+    } catch (error) {
+      // A concurrent call may have inserted it between the upsert's read and write.
+      if (
+        error instanceof Prisma.PrismaClientKnownRequestError &&
+        error.code === "P2002"
+      ) {
+        const existing = await this.client.supplier.findUnique({ where });
+        if (existing) return PrismaSupplierMapper.toDomain(existing);
+      }
+      console.error("Error creating anonymous supplier:", error);
+      throw new DatabaseInsertError("Could not create anonymous supplier");
+    }
+  }
+
+  /**
+   * Find the anonymous supplier of a company, creating it if it is missing.
+   * @param companyId The ID of the company.
+   * @returns A promise that resolves to the anonymous Supplier entity.
+   */
+  async findAnonymousByCompany(companyId: string): Promise<Supplier> {
+    try {
+      const supplier = await this.client.supplier.findFirst({
+        where: { companyId, isAnonymous: true },
+      });
+      return supplier ? PrismaSupplierMapper.toDomain(supplier) : await this.createAnonymous(companyId);
+    } catch (error) {
+      console.error("Error finding anonymous supplier:", error);
+      throw new DatabaseError("Could not find anonymous supplier");
     }
   }
 }

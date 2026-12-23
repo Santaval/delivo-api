@@ -49,7 +49,8 @@ Foreign keys are `ON DELETE RESTRICT`, and `Client` and `Product` normally use *
 
 ```
 RoutePoint → ClientPayment → ClientBillItem → ClientBill → Route
-SupplierBillItem → SupplierBill → Supplier
+SupplierPayment → SupplierBillItem → SupplierBill
+SupplierPurchaseItem → PurchaseItem → Supplier
 PaymentMethod → Product → Client
 TaxPeriod → CreditLedgerEntry → CreditBalance
 CompanyInvitation → UserCompany

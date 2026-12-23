@@ -7,4 +7,8 @@ export interface ISupplierRepository {
   update(supplier: Supplier): Promise<void>;
   delete(supplierId: string): Promise<void>;
   findByCompanyId(companyId: string): Promise<Supplier[]>;
+  /** Create the company's anonymous supplier, or mark the one already holding its name. */
+  createAnonymous(companyId: string): Promise<Supplier>;
+  /** The company's anonymous supplier, created on the spot if it is missing. */
+  findAnonymousByCompany(companyId: string): Promise<Supplier>;
 }

@@ -17,9 +17,10 @@ export class CompanyService implements ICompanyService {
     /**
      * Create company service.
      *
-     * The company, its owner membership and its welcome credit grant are created in a
-     * single transaction: every organization starts with the welcome credits, and none can
-     * ever exist without a credit balance.
+     * The company, its owner membership, its welcome credit grant and its anonymous
+     * supplier are created in a single transaction: every organization starts with the
+     * welcome credits, and none can ever exist without a credit balance or an anonymous
+     * supplier.
      * @param company
      * @returns {Promise<Company>}
      */
@@ -32,6 +33,7 @@ export class CompanyService implements ICompanyService {
             // add user to company
             await companyRepository.addUser(company.id, userId);
             await creditRepository.grant({ companyId: company.id, delta: WELCOME_CREDITS, reason: "WELCOME_GRANT" });
+            await context.getSupplierRepository().createAnonymous(company.id);
 
             return companyRepository.find(company.id, "id");
         });
