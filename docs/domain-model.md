@@ -1,6 +1,6 @@
 # Domain model
 
-The schema lives in [`src/infrastructure/prisma/schema.prisma`](../src/infrastructure/prisma/schema.prisma) and has evolved through 20 versioned Prisma migrations. Every business table is scoped to a `Company`, which is the tenant boundary.
+The schema lives in [`src/infrastructure/prisma/schema.prisma`](../src/infrastructure/prisma/schema.prisma) and has evolved through 28 versioned Prisma migrations. Every business table is scoped to a `Company`, which is the tenant boundary.
 
 - [Entity-relationship diagram](#entity-relationship-diagram)
 - [Aggregates](#aggregates)
@@ -28,6 +28,7 @@ erDiagram
     Company ||--o{ Route : plans
     Company ||--o{ Supplier : owns
     Company ||--o{ SupplierBill : records
+    Company ||--o{ PurchaseItem : catalogs
     Company ||--o{ TaxPeriod : declares
 
     Client ||--o{ ClientBill : "orders"
@@ -42,6 +43,11 @@ erDiagram
 
     Supplier ||--o{ SupplierBill : bills
     SupplierBill ||--o{ SupplierBillItem : contains
+    Supplier ||--o{ SupplierPurchaseItem : sells
+    PurchaseItem ||--o{ SupplierPurchaseItem : "bought from"
+    PurchaseItem |o--o{ SupplierBillItem : "bought as"
+    SupplierBill ||--o{ SupplierPayment : "paid by"
+    PaymentMethod ||--o{ SupplierPayment : "used in"
 
     User {
       uuid id PK
@@ -144,9 +150,59 @@ erDiagram
       text polyline
       uuid billId UK
     }
+    Supplier {
+      uuid id PK
+      string name
+      string phoneNumber "nullable"
+      string email "nullable"
+      boolean isAnonymous
+      datetime deletedAt
+    }
+    PurchaseItem {
+      uuid id PK
+      string name
+      string description "nullable"
+      decimal defaultUnitPrice "nullable, before IVA"
+      decimal ivaRate "default 13.00"
+      boolean deductible
+      datetime deletedAt
+    }
+    SupplierPurchaseItem {
+      uuid supplierId PK, FK
+      uuid purchaseItemId PK, FK
+      decimal unitPrice "nullable, before IVA"
+    }
+    SupplierBill {
+      uuid id PK
+      string number "nullable"
+      datetime issueDate
+      enum status "PENDING | PAID | CANCELLED"
+      decimal subtotal
+      decimal ivaTotal
+      decimal total
+      decimal paid
+      string notes "nullable"
+      uuid createdByUserId "nullable"
+      uuid supplierId FK
+    }
+    SupplierBillItem {
+      uuid id PK
+      uuid purchaseItemId FK "nullable"
+      string description "item name snapshot"
+      decimal quantity
+      decimal unitPrice
+      decimal ivaRate
+      boolean deductible
+      decimal ivaAmount
+      decimal lineTotal
+    }
+    SupplierPayment {
+      uuid id PK
+      decimal amount
+    }
 ```
 
-> `Supplier`, `SupplierBill`, `SupplierBillItem` and `TaxPeriod` model purchases and the monthly IVA declaration (IVA collected − deductible IVA = IVA payable). They are part of the schema, and their domain and application layers exist, ahead of the upcoming tax-reporting features.
+> `Supplier`, `PurchaseItem`, `SupplierPurchaseItem`, `SupplierBill` (an outcome), `SupplierBillItem` and `SupplierPayment` model purchases; `TaxPeriod` models the monthly IVA declaration (IVA collected − deductible IVA = IVA payable). The schema is ahead of the outcome endpoints and tax-reporting features that will use it.
 
 ## Aggregates
 
@@ -159,6 +215,9 @@ erDiagram
 | **Product** | `Product` | Stores the gross price and the IVA rate. Order lines snapshot both at the time of sale. |
 | **Order** | `ClientBill` | Order lines, running totals (`subtotal`, `ivaTotal`, `total`, `paid`), payment and delivery status, and a sequential human-readable `number`. |
 | **Route** | `Route` | An ordered list of `RoutePoint`s, each tied to exactly one order (`billId` is unique, so an order can only be on one route). Stores the encoded polylines returned by the optimizer. Optionally has a `driver` (`User`, nullable `driverId`, `ON DELETE SET NULL`); the driver must be a `DEALER`/`ADMIN`/`OWNER` member of the route's company. |
+| **Supplier** | `Supplier` | Name is unique per company. Every company has exactly one anonymous supplier (`isAnonymous`, stored as `Proveedor anónimo`), used for outcomes where no supplier is picked. |
+| **Purchase item** | `PurchaseItem` | Per-company catalog of what the company buys. Linked many-to-many to suppliers through `SupplierPurchaseItem`, which holds that supplier's usual price. |
+| **Outcome** | `SupplierBill` | Always has a supplier. Lines (`SupplierBillItem`) reference a purchase item (null only on older rows) and snapshot its name. Partial payments (`SupplierPayment`) use the company's `PaymentMethod`s. |
 
 ## State machines
 
@@ -220,7 +279,7 @@ stateDiagram-v2
 ## Data integrity rules
 
 - **Tenant scoping:** every business row has a `companyId` foreign key, and repositories always filter by it.
-- **Soft delete:** `Client` and `Product` have a `deletedAt` column. Deleting sets the timestamp, and reads exclude soft-deleted rows, so historic orders keep pointing to valid rows.
+- **Soft delete:** `Client` and `Product` have a `deletedAt` column. Deleting sets the timestamp, and reads exclude soft-deleted rows, so historic orders keep pointing to valid rows. `Supplier` and `PurchaseItem` have the same column, ready for their delete endpoints.
 - **Money:** every monetary column is `DECIMAL(12,2)` and rates are `DECIMAL(5,2)`. Coordinates are `DECIMAL(10,8)` / `DECIMAL(11,8)`.
 - **Restrictive foreign keys:** relations use the default `ON DELETE RESTRICT`. Tenant deletion is therefore explicit and ordered from leaves to root (see [account deletion](account-deletion.md)) rather than relying on implicit cascades.
-- **Uniqueness:** `(userId, companyId)` membership, `(email, companyId)` invitation, `(name|phone|email, companyId)` client, and `(month, year, companyId)` tax period.
+- **Uniqueness:** `(userId, companyId)` membership, `(email, companyId)` invitation, `(name|phone|email, companyId)` client, `(name, companyId)` supplier and purchase item, and `(month, year, companyId)` tax period.

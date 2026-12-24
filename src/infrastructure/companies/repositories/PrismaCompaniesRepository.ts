@@ -107,9 +107,9 @@ export default class PrismaCompaniesRepository implements ICompanyRepository {
    *
    * Order (per issue #40):
    *   RoutePoint -> ClientPayment -> ClientBillItem -> ClientBill -> Route ->
-   *   SupplierBillItem -> SupplierBill -> Supplier -> PaymentMethod -> Product ->
-   *   Client -> TaxPeriod -> CreditLedgerEntry -> CreditBalance -> UserCompany ->
-   *   Company
+   *   SupplierPayment -> SupplierBillItem -> SupplierBill -> SupplierPurchaseItem ->
+   *   PurchaseItem -> Supplier -> PaymentMethod -> Product -> Client -> TaxPeriod ->
+   *   CreditLedgerEntry -> CreditBalance -> UserCompany -> Company
    *
    * Note on `ClientBillItem_productId_fkey`: it is ON DELETE SET NULL on a
    * NOT NULL column. It is intentionally left untouched here; by deleting
@@ -125,8 +125,11 @@ export default class PrismaCompaniesRepository implements ICompanyRepository {
       await this.client.clientBill.deleteMany({ where: { companyId } });
       await this.client.route.deleteMany({ where: { companyId } });
 
+      await this.client.supplierPayment.deleteMany({ where: { bill: { companyId } } });
       await this.client.supplierBillItem.deleteMany({ where: { bill: { companyId } } });
       await this.client.supplierBill.deleteMany({ where: { companyId } });
+      await this.client.supplierPurchaseItem.deleteMany({ where: { supplier: { companyId } } });
+      await this.client.purchaseItem.deleteMany({ where: { companyId } });
       await this.client.supplier.deleteMany({ where: { companyId } });
 
       await this.client.paymentMethod.deleteMany({ where: { companyId } });

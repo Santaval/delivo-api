@@ -10,6 +10,7 @@ export class PrismaSupplierMapper {
       id: row.id,
       name: row.name,
       companyId: row.companyId,
+      isAnonymous: row.isAnonymous,
       createdAt: row.createdAt.toISOString(),
       updatedAt: row.updatedAt.toISOString(),
     });
@@ -21,6 +22,7 @@ export class PrismaSupplierMapper {
         id: supplier.id,
         name: supplier.name,
         companyId: supplier.companyId,
+        isAnonymous: supplier.isAnonymous,
         createdAt: supplier.createdAt,
         updatedAt: supplier.updatedAt,
       },

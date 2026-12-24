@@ -20,6 +20,7 @@ export default class SupplierDtoMapper {
       id: request.id,
       name: request.name || existingSupplier.name,
       companyId: existingSupplier.companyId,
+      isAnonymous: existingSupplier.isAnonymous,
       createdAt: existingSupplier.createdAt.toISOString(),
       updatedAt: new Date().toISOString(),
     });

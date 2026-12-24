@@ -18,10 +18,10 @@ datasource db {
 /// ===============================
 
 model User {
-  id       String @id @default(uuid())
-  email    String @unique
-  name     String
-  surnames String
+  id         String  @id @default(uuid())
+  email      String  @unique
+  name       String
+  surnames   String
   memberCode String? @unique @db.Char(6)
 
   createdAt DateTime @default(now())
@@ -47,6 +47,7 @@ model Company {
   clientBills         ClientBill[]
   supplierBills       SupplierBill[]
   routes              Route[]
+  purchaseItems       PurchaseItem[]
   paymentMethods      PaymentMethod[]
   creditBalance       CreditBalance?
   creditLedgerEntries CreditLedgerEntry[]
@@ -100,16 +101,67 @@ model Client {
 }
 
 model Supplier {
-  id   String @id @default(uuid())
-  name String
+  id          String  @id @default(uuid())
+  name        String
+  phoneNumber String?
+  email       String?
+  /// The company's default supplier, used for outcomes where the user picks none.
+  isAnonymous Boolean @default(false)
 
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
 
   companyId String
   company   Company @relation(fields: [companyId], references: [id])
 
-  bills SupplierBill[]
+  bills         SupplierBill[]
+  purchaseItems SupplierPurchaseItem[]
+
+  @@unique([name, companyId])
+}
+
+/// ===============================
+/// PURCHASE ITEMS (Expense Catalog)
+/// ===============================
+
+model PurchaseItem {
+  id          String  @id @default(uuid())
+  name        String
+  description String?
+
+  /// Before IVA
+  defaultUnitPrice Decimal? @db.Decimal(12, 2)
+  ivaRate          Decimal  @default(13.00) @db.Decimal(5, 2)
+  deductible       Boolean  @default(true)
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  companyId String
+  company   Company @relation(fields: [companyId], references: [id])
+
+  suppliers SupplierPurchaseItem[]
+  billItems SupplierBillItem[]
+
+  @@unique([name, companyId])
+}
+
+model SupplierPurchaseItem {
+  supplierId String
+  supplier   Supplier @relation(fields: [supplierId], references: [id])
+
+  purchaseItemId String
+  purchaseItem   PurchaseItem @relation(fields: [purchaseItemId], references: [id])
+
+  /// That supplier's usual price, before IVA
+  unitPrice Decimal? @db.Decimal(12, 2)
+
+  createdAt DateTime @default(now())
+
+  @@id([supplierId, purchaseItemId])
+  @@index([purchaseItemId])
 }
 
 /// ===============================
@@ -192,7 +244,8 @@ model PaymentMethod {
   companyId String
   company   Company @relation(fields: [companyId], references: [id])
 
-  payments ClientPayment[]
+  payments         ClientPayment[]
+  supplierPayments SupplierPayment[]
 }
 
 model ClientPayment {
@@ -222,6 +275,10 @@ model SupplierBill {
   subtotal Decimal @db.Decimal(12, 2)
   ivaTotal Decimal @db.Decimal(12, 2)
   total    Decimal @db.Decimal(12, 2)
+  paid     Decimal @default(0) @db.Decimal(12, 2)
+
+  notes           String? @db.VarChar(500)
+  createdByUserId String?
 
   supplierId String
   supplier   Supplier @relation(fields: [supplierId], references: [id])
@@ -231,8 +288,12 @@ model SupplierBill {
 
   items SupplierBillItem[]
 
+  payments SupplierPayment[]
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
+  @@index([companyId, issueDate])
 }
 
 model SupplierBillItem {
@@ -241,6 +302,11 @@ model SupplierBillItem {
   billId String
   bill   SupplierBill @relation(fields: [billId], references: [id])
 
+  /// Null only on rows that predate the purchase item catalog
+  purchaseItemId String?
+  purchaseItem   PurchaseItem? @relation(fields: [purchaseItemId], references: [id])
+
+  /// Snapshot of the item name at the time of purchase
   description String
   quantity    Decimal @db.Decimal(12, 2)
 
@@ -251,6 +317,22 @@ model SupplierBillItem {
 
   ivaAmount Decimal @db.Decimal(12, 2)
   lineTotal Decimal @db.Decimal(12, 2)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+}
+
+model SupplierPayment {
+  id       String        @id @default(uuid())
+  amount   Decimal       @db.Decimal(12, 2)
+  method   PaymentMethod @relation(fields: [methodId], references: [id])
+  methodId String
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  billId String
+  bill   SupplierBill @relation(fields: [billId], references: [id])
 }
 
 /// ===============================

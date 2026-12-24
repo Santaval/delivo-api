@@ -112,6 +112,17 @@ Optional env vars: `ADMIN_API_KEY`, `REVENUECAT_WEBHOOK_AUTH` (must match the `A
 the RevenueCat dashboard; when unset the webhook fails closed and rejects everything),
 `REVENUECAT_API_KEY`, `BILLING_ACCEPT_SANDBOX` (`true` on dev/staging so sandbox purchases grant credits; false/unset in production ignores them).
 
+## Outcomes
+
+An outcome (expense) is a `SupplierBill`. Its `supplierId` is required: when the user picks no
+supplier it goes to the company's **anonymous supplier** (`isAnonymous = true`, stored name
+`ANONYMOUS_SUPPLIER_NAME` = `Proveedor anónimo`; clients translate the label from the flag).
+Every company has exactly one. New companies get it in the same transaction as the company
+(`CompanyService.create` via `PrismaCompanyCreationUnitOfWork`, which `TestAccountSeeder` also
+goes through); existing ones were backfilled by the `20261223060000_add_outcomes_schema`
+migration. Resolve it with `ISupplierRepository.findAnonymousByCompany`, which creates it if it
+is ever missing.
+
 ## Account deletion
 
 `DELETE /api/v1/me` is JWT-authenticated, rate-limited (5 / 15 min per IP), and accepts an
